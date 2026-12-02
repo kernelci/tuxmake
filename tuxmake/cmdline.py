@@ -9,8 +9,8 @@ from tuxmake import __version__
 
 
 def key_value(s):
-    parts = s.split("=")
-    return (parts[0], "=".join(parts[1:]))
+    key, _, value = s.partition("=")
+    return (key, value)
 
 
 def abspath(path):
