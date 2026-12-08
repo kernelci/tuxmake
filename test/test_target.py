@@ -9,6 +9,7 @@ from tuxmake.target import (
     Kselftest,
     MakeTarget,
     create_target,
+    read_kconfig,
 )
 
 
@@ -262,3 +263,21 @@ class TestCompression:
     def test_invalid_compression(self):
         with pytest.raises(tuxmake.exceptions.UnsupportedCompression):
             Compression("unexisting")
+
+
+def test_read_kconfig(tmp_path):
+    config = tmp_path / "config"
+    config.write_text(
+        "CONFIG_A=yes\n"
+        "CONFIG_B=m\n"
+        "# CONFIG_C is not set\n"
+        "CONFIG_D=0x1000\n"
+        'CONFIG_E="yes"\n'
+    )
+    assert read_kconfig(config) == {
+        "CONFIG_A": "y",
+        "CONFIG_B": "m",
+        "CONFIG_C": "n",
+        "CONFIG_D": "0x1000",
+        "CONFIG_E": '"yes"',
+    }

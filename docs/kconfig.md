@@ -39,3 +39,28 @@ and explicit make targets will be built with `make`, and then all of the others
 will be saved to a local file in the order they were passed. They will be then
 merged on top of the existing configuration by calling
 `scripts/kconfig/merge_config.sh` and `make olddefconfig`.
+
+## Checking the final configuration
+
+kconfig drops an option without an error when a dependency is not met, or
+when the option does not exist in the kernel. TuxMake checks for this.
+
+After `make olddefconfig`, TuxMake compares each option from the merged
+`kconfig_add` fragments with the final `.config`. By default, a different
+value only gives a warning. TuxMake logs a `W:` line, the `config` target
+gets the status `WARNING`, and the kernel is still built:
+
+```
+W: CONFIG_PREEMPT_RT: requested y, got n
+```
+
+With `--kconfig-check=error`/`kconfig_check="error"`, the `config` target
+fails instead, and the log line starts with `E:`. Use
+`--kconfig-check=none`/`kconfig_check="none"` to skip the check.
+
+An option that is missing from `.config` counts as `n`, the same as
+`# CONFIG_* is not set`. A requested `m` that ends up as `y` is fine, because
+the option is still enabled. If more than one fragment sets the same option,
+the last one wins.
+
+Not checked: the main kconfig, in-tree configuration targets and make targets.

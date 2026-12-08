@@ -29,11 +29,13 @@ from tuxmake.exceptions import EnvironmentCheckFailed
 from tuxmake.exceptions import KorgGccPreparationFailed
 from tuxmake.exceptions import KorgGccDownloadAllToolchainFailed
 from tuxmake.exceptions import UnrecognizedSourceTree
+from tuxmake.exceptions import UnsupportedKconfigCheck
 from tuxmake.exceptions import UnsupportedArchitectureToolchainCombination
 from tuxmake.exceptions import UnsupportedMakeVariable
 from tuxmake.log import LogParser
 from tuxmake.cmdline import CommandLine
 from tuxmake.build_utils import defaults
+from tuxmake.build_utils import supported
 from tuxmake.utils import quote_command_line
 from tuxmake.utils import get_directory_timestamp
 from tuxmake.utils import get_git_dir
@@ -134,6 +136,10 @@ class Build:
       `defconfig`.
     - **kconfig_add**: additional kconfig fragments/options to use. List of
       `str`, defaulting to an empty list.
+    - **kconfig_check**: what to do when a value from the merged *kconfig_add*
+      fragments is different in the final `.config`: `"error"` fails the
+      config target, `"warning"` only warns and `"none"` skips the check.
+      Defaults to `"warning"`.
     - **make_variables**: KEY=VALUE arguments to pass to `make`. `dict` with
       strings as values and strings as keys. Some `KEY`s are now allowed, as
       they would interfere with the tuxmake normal operation(e.g. `ARCH`, `CC`,
@@ -195,6 +201,7 @@ class Build:
         quiet=False,
         debug=False,
         auto_cleanup=True,
+        kconfig_check=defaults.kconfig_check,
     ):
         self.source_tree = Path(tree).absolute()
 
@@ -225,6 +232,9 @@ class Build:
 
         self.kconfig = kconfig
         self.kconfig_add = kconfig_add or []
+        if kconfig_check not in supported.kconfig_check:
+            raise UnsupportedKconfigCheck(kconfig_check)
+        self.kconfig_check = kconfig_check
 
         self.make_variables = make_variables or {}
         for k in self.make_variables.keys():
@@ -673,7 +683,11 @@ class Build:
         if fail:
             return BuildInfo("FAIL")
 
-        if had_nonfatal_failure:
+        check = BuildInfo(target.check())
+        if check.failed:
+            return check
+
+        if had_nonfatal_failure or check.warning:
             return BuildInfo("WARNING")
 
         return BuildInfo("PASS")

@@ -16,10 +16,12 @@ class supported:
     runtimes: List[str] = Runtime.supported()
     wrappers: List[str] = Wrapper.supported()
     compression: List[str] = Compression.supported
+    kconfig_check: List[str] = ["error", "warning", "none"]
 
 
 class defaults:
     kconfig = "defconfig"
+    kconfig_check = "warning"
     targets: List[str] = [
         "config",
         "kernel",

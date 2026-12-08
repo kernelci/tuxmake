@@ -210,6 +210,18 @@ class TestFailFast:
         assert args(builder).fail_fast
 
 
+class TestKconfigCheck:
+    @pytest.mark.parametrize("mode", ["error", "warning", "none"])
+    def test_kconfig_check(self, builder, mode):
+        tuxmake(f"--kconfig-check={mode}", "config")
+        assert args(builder).kconfig_check == mode
+        assert args(builder).targets == ["config"]
+
+    def test_kconfig_check_needs_a_value(self, builder):
+        with pytest.raises(SystemExit):
+            tuxmake("--kconfig-check", "config")
+
+
 class TestVerbosity:
     def test_verbose(self, builder):
         tuxmake("--verbose")

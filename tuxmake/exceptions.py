@@ -62,6 +62,10 @@ class UnsupportedKconfigFragment(TuxMakeUserError):
     msg = "Unsupported kconfig fragment: {name}"
 
 
+class UnsupportedKconfigCheck(TuxMakeUserError):
+    msg = "Unsupported kconfig check: {name}"
+
+
 class InvalidRuntimeError(TuxMakeUserError):
     msg = "Invalid runtime: {name}"
 
