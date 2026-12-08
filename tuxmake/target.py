@@ -19,6 +19,27 @@ def supported_targets():
     return Target.supported()
 
 
+KCONFIG_SET = re.compile(r"^(CONFIG_\w+)=(.+)$")
+KCONFIG_NOT_SET = re.compile(r"^#\s*(CONFIG_\w+)\s*is\s*not\s*set\s*$")
+
+
+def read_kconfig(path):
+    values = {}
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        m = KCONFIG_SET.match(line)
+        if m:
+            value = m.group(2)
+            if value[0] in "ymn":
+                value = value[0]
+            values[m.group(1)] = value
+            continue
+        m = KCONFIG_NOT_SET.match(line)
+        if m:
+            values[m.group(1)] = "n"
+    return values
+
+
 class Command(list):
     interactive = False
 
@@ -121,6 +142,9 @@ class Target(ConfigurableObject):
     def prepare(self):
         pass
 
+    def check(self):
+        return "PASS"
+
     def find_artifacts(self, build_dir: Path) -> List[Tuple[str, Path]]:
         results = []
         for dest, src in self.artifacts.items():
@@ -144,6 +168,7 @@ class Target(ConfigurableObject):
 class Config(Target):
     def __init_config__(self):
         super().__init_config__()
+        self.merged_fragments = []
 
     def prepare(self):
         olddefconfig = False
@@ -187,6 +212,7 @@ class Config(Target):
             else:
                 raise UnsupportedKconfigFragment(frag)
         if merge:
+            self.merged_fragments = merge
             self.add_command(
                 [
                     "scripts/kconfig/merge_config.sh",
@@ -200,6 +226,28 @@ class Config(Target):
             olddefconfig = True
         if olddefconfig:
             self.add_command(["{make}", "olddefconfig"])
+
+    def check(self):
+        if self.build.kconfig_check == "none" or not self.merged_fragments:
+            return "PASS"
+        requested = {}
+        for fragment in self.merged_fragments:
+            requested.update(read_kconfig(Path(fragment)))
+        final = read_kconfig(self.build.build_dir / ".config")
+        mismatches = []
+        for name, value in requested.items():
+            actual = final.get(name, "n")
+            if actual != value and (value, actual) != ("m", "y"):
+                mismatches.append((name, value, actual))
+        if not mismatches:
+            return "PASS"
+        if self.build.kconfig_check == "warning":
+            prefix, status = "W", "WARNING"
+        else:
+            prefix, status = "E", "FAIL"
+        for name, value, actual in mismatches:
+            self.build.log(f"{prefix}: {name}: requested {value}, got {actual}")
+        return status
 
     def handle_url(self, config, url):
         if not url.startswith("http://") and not url.startswith("https://"):
@@ -261,10 +309,7 @@ class Config(Target):
 
     def handle_inline_fragment(self, config, frag):
         # Syntax-only check: kconfig (olddefconfig / merge_config.sh) is the real validator.
-        if not (
-            re.match(r"^CONFIG_\w+=.+$", frag)
-            or re.match(r"^#\s*CONFIG_\w+\s*is\s*not\s*set\s*$", frag)
-        ):
+        if not (KCONFIG_SET.match(frag) or KCONFIG_NOT_SET.match(frag)):
             return False
 
         with config.open("a") as f:

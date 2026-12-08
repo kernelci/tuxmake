@@ -352,6 +352,85 @@ class TestKconfig:
         assert "CONFIG_IN_SOURCE_CONFIG_FILE=y" in config.read_text()
 
 
+class TestKconfigCheck:
+    def run(self, linux, output_dir, kconfig_add, **kwargs):
+        kwargs.setdefault("targets", ["config"])
+        b = build(tree=linux, kconfig_add=kconfig_add, output_dir=output_dir, **kwargs)
+        return b, (output_dir / "build.log").read_text()
+
+    @pytest.mark.parametrize(
+        "kconfig_add",
+        [
+            ["CONFIG_FOO=y", "# CONFIG_MODULES is not set"],
+            ["# CONFIG_UNMET_DEPENDENCY is not set"],
+            ["CONFIG_UNMET_DEPENDENCY=y", "CONFIG_UNMET_DEPENDENCY=n"],
+            ["CONFIG_BUILTIN_ONLY=m"],
+        ],
+    )
+    def test_pass(self, linux, output_dir, kconfig_add):
+        b, log = self.run(linux, output_dir, kconfig_add, kconfig_check="error")
+        assert b.status["config"].status == "PASS"
+        assert "E: CONFIG_" not in log
+
+    @pytest.mark.parametrize(
+        "kconfig_add",
+        [
+            ["CONFIG_UNMET_DEPENDENCY=y"],
+            [
+                "CONFIG_UNMET_DEPENDENCY=y",
+                "CONFIG_UNMET_DEPENDENCY=n",
+                "CONFIG_UNMET_DEPENDENCY=y",
+            ],
+        ],
+    )
+    def test_option_dropped_by_olddefconfig(self, linux, output_dir, kconfig_add):
+        b, log = self.run(linux, output_dir, kconfig_add, kconfig_check="error")
+        assert b.status["config"].status == "FAIL"
+        assert log.count("E: CONFIG_UNMET_DEPENDENCY: requested y, got n") == 1
+
+    def test_none(self, linux, output_dir):
+        b, log = self.run(
+            linux, output_dir, ["CONFIG_UNMET_DEPENDENCY=y"], kconfig_check="none"
+        )
+        assert b.status["config"].status == "PASS"
+        assert "CONFIG_UNMET_DEPENDENCY: requested" not in log
+
+    def test_invalid_value(self, linux):
+        with pytest.raises(tuxmake.exceptions.UnsupportedKconfigCheck):
+            Build(tree=linux, kconfig_check="fail")
+
+    def test_main_kconfig_is_not_checked(self, linux, tmp_path, output_dir):
+        main_config = tmp_path / "main_config"
+        main_config.write_text("CONFIG_UNMET_DEPENDENCY=y\n")
+        b, _ = self.run(
+            linux,
+            output_dir,
+            ["CONFIG_FOO=y"],
+            kconfig=str(main_config),
+            kconfig_check="error",
+        )
+        assert b.status["config"].status == "PASS"
+
+    def test_fragment_file(self, linux, tmp_path, output_dir):
+        fragment = tmp_path / "fragment.config"
+        fragment.write_text("CONFIG_FOO=y\nCONFIG_UNMET_DEPENDENCY=m\n")
+        b, log = self.run(linux, output_dir, [str(fragment)], kconfig_check="error")
+        assert b.status["config"].status == "FAIL"
+        assert "E: CONFIG_UNMET_DEPENDENCY: requested m, got n" in log
+        assert "CONFIG_FOO: requested" not in log
+
+    def test_warning_by_default(self, linux, output_dir):
+        b, log = self.run(
+            linux,
+            output_dir,
+            ["CONFIG_UNMET_DEPENDENCY=y"],
+            targets=["config", "kernel"],
+        )
+        assert b.status["config"].status == "WARNING"
+        assert b.status["kernel"].status == "PASS"
+        assert "W: CONFIG_UNMET_DEPENDENCY: requested y, got n" in log
+
+
 def test_output_dir(linux, output_dir, kernel):
     build(tree=linux, output_dir=output_dir)
     artifacts = [str(f.name) for f in output_dir.glob("*")]

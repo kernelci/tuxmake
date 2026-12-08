@@ -171,6 +171,8 @@ defconfig: config
 olddefconfig: config
 	$(call maybefail,olddefconfig)
 	test -f $(O)/.config
+	sed -i '/^CONFIG_UNMET_DEPENDENCY=/d' $(O)/.config
+	sed -i 's/^CONFIG_BUILTIN_ONLY=m$$/CONFIG_BUILTIN_ONLY=y/' $(O)/.config
 
 tinyconfig: config
 	$(call maybefail,tinyconfig)

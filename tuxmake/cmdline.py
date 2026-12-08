@@ -99,6 +99,12 @@ def build_parser(cls=argparse.ArgumentParser, **kwargs):
         help="Extra kconfig fragments, merged on top of the main kconfig from --kconfig. In tree configuration fragment (e.g. `kvm_guest.config`), path to local file, URL, `CONFIG_*=<value>`, `# CONFIG_* is not set`, or `make:<target>` to run a make target that modifies .config (e.g. `make:kselftest-merge`). Can be specified multiple times, and will be merged in the order given.",
     )
     target.add_argument(
+        "--kconfig-check",
+        type=str,
+        choices=supported.kconfig_check,
+        help=f"What to do when a value from --kconfig-add is different in the final .config: `error` fails the config target, `warning` only warns and `none` skips the check (default: {defaults.kconfig_check}).",
+    )
+    target.add_argument(
         "-I",
         "--kernel-image",
         type=str,
@@ -331,6 +337,8 @@ class CommandLine:
                 else:
                     value = getattr(build, option.key)
                 if not value:
+                    continue
+                if option.key == "kconfig_check" and value == defaults.kconfig_check:
                     continue
                 for c in option.expand(value):
                     cmd.append(c)

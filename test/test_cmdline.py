@@ -72,6 +72,14 @@ class TestCommandLine:
         assert "--kconfig-add=foo.config" in cmd
         assert "--kconfig-add=bar.config" in cmd
 
+    def test_kconfig_check_default_is_left_out(self, cmdline):
+        cmd = cmdline.reproduce(Build())
+        assert [o for o in cmd if o.startswith("--kconfig-check")] == []
+
+    def test_kconfig_check(self, cmdline):
+        cmd = cmdline.reproduce(Build(kconfig_check="error"))
+        assert "--kconfig-check=error" in cmd
+
     def test_make_target(self, cmdline):
         build = Build(targets=[], make_target=["drivers/mmc/"])
         cmd = cmdline.reproduce(build)
