@@ -1006,13 +1006,15 @@ class TestCompilerWrappers:
 )
 class TestMetadata:
     @pytest.fixture(scope="class")
-    def build(self, linux):
+    @classmethod
+    def build(cls, linux):
         build = Build(tree=linux, environment={"WARN": "kernel", "FAIL": "modules"})
         build.run()
         return build
 
     @pytest.fixture(scope="class")
-    def metadata(self, build):
+    @classmethod
+    def metadata(cls, build):
         return json.loads((build.output_dir / "metadata.json").read_text())
 
     def test_kernelversion(self, metadata):
@@ -1049,7 +1051,8 @@ class TestMetadata:
         assert type(metadata["build"]["reproducer_cmdline"]) is list
 
     @pytest.fixture(scope="class")
-    def reproducer(self, build):
+    @classmethod
+    def reproducer(cls, build):
         return build.output_dir / "reproducer.sh"
 
     def test_reproducer_script_written_for_failed_build(self, reproducer):
@@ -1069,7 +1072,8 @@ class TestMetadata:
 
 class TestParseLog:
     @pytest.fixture(scope="class")
-    def build(self, linux, logs_directory):
+    @classmethod
+    def build(cls, linux, logs_directory):
         b = Build(tree=linux)
         log = (logs_directory / "simple.log").read_text()
         (b.output_dir / "build.log").write_text(log)
